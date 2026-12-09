@@ -1,0 +1,24 @@
+services:
+  db:
+    # Fully-qualified so Podman doesn't prompt for a registry.
+    image: docker.io/library/postgres:18.7-alpine
+    container_name: reddit_clone_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: reddit_clone
+    ports:
+      - "5432:5432"
+    volumes:
+      # Postgres 18 moved PGDATA under /var/lib/postgresql/18/docker and the
+      # image volume to /var/lib/postgresql — mount the volume there, not .../data.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d reddit_clone"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:

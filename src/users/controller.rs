@@ -1,0 +1,38 @@
+use axum::extract::{Path, State};
+use axum::routing::get;
+use axum::{Json, Router};
+use uuid::Uuid;
+
+use crate::app::AppState;
+use crate::error::AppError;
+use crate::response::Api;
+
+use super::model::{CreateUser, User};
+use super::service::UserService;
+
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/users", get(list).post(create))
+        .route("/users/{id}", get(get_one))
+}
+
+async fn list(State(state): State<AppState>) -> Result<Api<Vec<User>>, AppError> {
+    let users = UserService::new(state.db).list().await?;
+    Ok(Api::ok(users))
+}
+
+async fn get_one(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<Api<User>, AppError> {
+    let user = UserService::new(state.db).get(id).await?;
+    Ok(Api::ok(user))
+}
+
+async fn create(
+    State(state): State<AppState>,
+    Json(input): Json<CreateUser>,
+) -> Result<Api<User>, AppError> {
+    let user = UserService::new(state.db).create(input).await?;
+    Ok(Api::created(user))
+}

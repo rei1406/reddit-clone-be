@@ -40,6 +40,9 @@ with the database `reddit_clone`.
 | `DATABASE_URL` | `postgres://postgres:postgres@localhost:5432/reddit_clone`  | Postgres connection    |
 | `PORT`         | `3000`                                                      | HTTP port              |
 | `RUST_LOG`     | `info`                                                      | Log level              |
+| `JWT_SECRET`   | random per boot                                             | Access-token signing key |
+| `JWT_TTL_SECS` | `604800`                                                    | Access-token lifetime  |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_REDIRECT_URI` | *(unset)* | Enables Google login (all three required) |
 
 ## Run in dev
 
@@ -102,6 +105,23 @@ Base URL: `http://localhost:3000`
 | GET    | `/users`      | List users       |
 | POST   | `/users`      | Create a user    |
 | GET    | `/users/{id}` | Get one user     |
+| GET    | `/users/profile` | Current user (**requires** `Authorization: Bearer <jwt>`) |
+| POST   | `/auth/register` | Register (username, display_name, email, password) |
+| POST   | `/auth/login` | Login with email + password → access token |
+| GET    | `/auth/google` | Redirect to Google consent (starts OAuth code flow) |
+| GET    | `/auth/google/callback` | Google redirects here; exchanges code → our access token |
+| POST   | `/auth/forgot-password` | Request a password-reset token |
+| POST   | `/auth/reset-password` | Reset password with a token |
+| POST   | `/auth/verify-email` | Verify email with a token |
+
+Auth endpoints live under `/auth` but share the `users` table; the `auth` module
+owns credentials, Google identities (`user_identities`) and one-time tokens
+(`auth_tokens`). Passwords are hashed with Argon2id; the bearer guard verifies a
+JWT. Google login uses the server-side **authorization-code flow** (client id +
+secret + redirect URI, CSRF `state` cookie); `/auth/google/callback` returns the
+same `AuthResponse` JSON. Email *delivery* is not wired yet, so the
+verification/reset tokens are returned in the response body — remove that field
+once email sending lands.
 
 ### Response envelope
 
@@ -138,6 +158,14 @@ src/
     service.rs
     repository.rs
     model.rs
+  auth/          # auth module (same shape) + guard.rs (JWT extractor),
+                 # google.rs (ID-token verification)
+    controller.rs
+    service.rs
+    repository.rs
+    model.rs
+    guard.rs
+    google.rs
 migrations/      # schema, applied automatically
 seeds/           # dummy data, run manually
 ```

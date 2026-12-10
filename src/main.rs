@@ -1,4 +1,5 @@
 mod app;
+mod auth;
 mod config;
 mod db;
 mod error;
@@ -28,7 +29,12 @@ async fn main() {
         .await
         .expect("failed to run migrations");
 
-    let app = app::router(app::AppState { db: pool });
+    let app = app::router(app::AppState {
+        db: pool,
+        jwt_secret: config.jwt_secret,
+        jwt_ttl_secs: config.jwt_ttl_secs,
+        google_oauth: config.google_oauth,
+    });
     let addr = format!("0.0.0.0:{}", config.port);
     let listener = tokio::net::TcpListener::bind(&addr)
         .await

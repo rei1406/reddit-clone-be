@@ -4,6 +4,7 @@ use axum::{Json, Router};
 use uuid::Uuid;
 
 use crate::app::AppState;
+use crate::auth::guard::AuthUser;
 use crate::error::AppError;
 use crate::response::Api;
 
@@ -13,6 +14,7 @@ use super::service::UserService;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/users", get(list).post(create))
+        .route("/users/profile", get(profile))
         .route("/users/{id}", get(get_one))
 }
 
@@ -26,6 +28,12 @@ async fn get_one(
     Path(id): Path<Uuid>,
 ) -> Result<Api<User>, AppError> {
     let user = UserService::new(state.db).get(id).await?;
+    Ok(Api::ok(user))
+}
+
+/// The current user, resolved from the bearer token (401 if missing/invalid).
+async fn profile(State(state): State<AppState>, auth: AuthUser) -> Result<Api<User>, AppError> {
+    let user = UserService::new(state.db).get(auth.user_id).await?;
     Ok(Api::ok(user))
 }
 

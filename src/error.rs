@@ -10,15 +10,14 @@ use crate::response::{ApiResponse, FieldError};
 pub enum AppError {
     #[error("not found")]
     NotFound,
-    // Reserved for the auth layer; wired up centrally so handlers just `?`.
-    #[allow(dead_code)]
     #[error("unauthorized")]
     Unauthorized,
-    #[allow(dead_code)]
     #[error("forbidden")]
     Forbidden,
     #[error("validation failed")]
     Validation(Vec<FieldError>),
+    #[error("internal server error")]
+    Internal,
     #[error("internal server error")]
     Database(#[from] sqlx::Error),
 }
@@ -35,6 +34,11 @@ impl AppError {
                 errors.clone(),
             ),
             AppError::Database(_) => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal server error",
+                vec![],
+            ),
+            AppError::Internal => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "internal server error",
                 vec![],

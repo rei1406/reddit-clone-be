@@ -4,16 +4,21 @@ use axum::Router;
 use serde::Serialize;
 use sqlx::PgPool;
 
+use crate::config::GoogleOAuth;
 use crate::response::Api;
 
 #[derive(Clone)]
 pub struct AppState {
     pub db: PgPool,
+    pub jwt_secret: String,
+    pub jwt_ttl_secs: i64,
+    pub google_oauth: Option<GoogleOAuth>,
 }
 
 pub fn router(state: AppState) -> Router {
     let api = Router::new()
         .merge(crate::users::controller::routes())
+        .merge(crate::auth::controller::routes())
         .route("/", get(api_root));
 
     Router::new()
@@ -39,6 +44,18 @@ async fn api_root() -> Api<ApiInfo> {
         name: "reddit-clone API",
         version: "v1",
         message: "Welcome! The API is up and running.",
-        endpoints: &["GET /api/v1/users", "POST /api/v1/users", "GET /api/v1/users/{id}"],
+        endpoints: &[
+            "GET /api/v1/users",
+            "POST /api/v1/users",
+            "GET /api/v1/users/{id}",
+            "GET /api/v1/users/profile",
+            "POST /api/v1/auth/register",
+            "POST /api/v1/auth/login",
+            "GET /api/v1/auth/google",
+            "GET /api/v1/auth/google/callback",
+            "POST /api/v1/auth/forgot-password",
+            "POST /api/v1/auth/reset-password",
+            "POST /api/v1/auth/verify-email",
+        ],
     })
 }

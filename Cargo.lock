@@ -2295,7 +2295,6 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
- "utoipa",
  "utoipa-swagger-ui",
  "uuid",
 ]
@@ -3435,7 +3434,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
- "uuid",
 ]
 
 [[package]]

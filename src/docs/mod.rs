@@ -1,93 +1,174 @@
-//! API documentation: one OpenAPI document assembled from each feature's
-//! contribution (`users::docs`, `auth::docs`) plus the guide in `guide.md`.
+//! API documentation: one hand-written OpenAPI document assembled from each
+//! feature's contribution (`users::docs`, `auth::docs`) plus the guide in
+//! `guide.md`.
+//!
+//! There is no code generation. Every path, schema and example is plain JSON,
+//! kept in the owning feature's `docs.rs`; controllers and models carry none of
+//! it. The helpers below are the shared building blocks both features use.
 //!
 //! Served over HTTP for both humans and external agents:
 //!   - `GET /api/v1/openapi.json` — the machine-readable spec (fetch this for context)
 //!   - `GET /api/v1/docs`         — Swagger UI (browse / try it out)
 //!
-//! To add a feature: give it a `docs.rs` exposing a `#[derive(OpenApi)]` type and
-//! `merge` its `openapi()` here. Shared schemas link automatically by name.
+//! To add a feature: give it a `docs.rs` exposing `paths()` and `schemas()` (each
+//! a JSON object) and merge them in `openapi()` below.
 
 use axum::Router;
-use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
-use utoipa::openapi::{ComponentsBuilder, InfoBuilder, OpenApi, Paths, Server};
-use utoipa::OpenApi as _;
+use serde_json::{json, Map, Value};
 
 use crate::app::AppState;
-use crate::response::FieldError;
 
-/// Error envelope for every non-422 failure: no `errors` field at all.
-#[derive(utoipa::ToSchema)]
-#[allow(dead_code)]
-pub struct ApiError {
-    /// Mirrors the HTTP status code.
-    pub status_code: u16,
-    /// The `AppError` message (e.g. `not found`, `unauthorized`, `service unavailable`).
-    pub message: String,
-    /// Always `null` on errors.
-    pub data: Option<serde_json::Value>,
-}
+/// The assembled spec as plain JSON. Deterministic, so it can be asserted in tests.
+pub fn openapi() -> Value {
+    let mut schemas = Map::new();
+    merge(&mut schemas, common_schemas());
+    merge(&mut schemas, crate::users::docs::schemas());
+    merge(&mut schemas, crate::auth::docs::schemas());
 
-/// The 422 envelope: the only response shape that carries `errors`.
-#[derive(utoipa::ToSchema)]
-#[allow(dead_code)]
-pub struct ApiValidationError {
-    /// Mirrors the HTTP status code (always 422 here).
-    pub status_code: u16,
-    /// Always `validation failed`.
-    pub message: String,
-    /// Always `null`.
-    pub data: Option<serde_json::Value>,
-    /// One entry per failed field.
-    pub errors: Vec<FieldError>,
-}
+    let mut paths = Map::new();
+    merge(&mut paths, crate::users::docs::paths());
+    merge(&mut paths, crate::auth::docs::paths());
 
-/// The assembled spec. Deterministic, so it can also be asserted in tests.
-pub fn openapi() -> OpenApi {
-    let components = ComponentsBuilder::new()
-        .security_scheme(
-            "bearer",
-            SecurityScheme::Http(
-                HttpBuilder::new()
-                    .scheme(HttpAuthScheme::Bearer)
-                    .bearer_format("JWT")
-                    .description(Some(
-                        "JWT from /auth/login or /auth/google. Send as `Authorization: Bearer <token>`.",
-                    ))
-                    .build(),
-            ),
-        )
-        .schema_from::<ApiError>()
-        .schema_from::<ApiValidationError>()
-        .build();
-
-    let mut doc = OpenApi::new(
-        InfoBuilder::new()
-            .title("reddit-clone API")
-            .version(env!("CARGO_PKG_VERSION"))
-            .description(Some(include_str!("guide.md")))
-            .build(),
-        Paths::default(),
-    );
-    doc.components = Some(components);
-    // Paths in the spec are written without the prefix; the server carries it so
-    // Swagger UI and agents resolve `/users` -> `/api/v1/users`.
-    doc.servers = Some(vec![Server::new("/api/v1")]);
-    doc.merge(crate::users::docs::UsersApi::openapi());
-    doc.merge(crate::auth::docs::AuthApi::openapi());
-    doc.tags = Some(vec![
-        utoipa::openapi::tag::Tag::new("users"),
-        utoipa::openapi::tag::Tag::new("auth"),
-    ]);
-    doc
+    json!({
+        "openapi": "3.0.3",
+        "info": {
+            "title": "reddit-clone API",
+            "version": env!("CARGO_PKG_VERSION"),
+            "description": include_str!("guide.md"),
+        },
+        // Paths are written without the prefix; the server carries it so Swagger UI
+        // and agents resolve `/users` -> `/api/v1/users`.
+        "servers": [{ "url": "/api/v1" }],
+        "tags": [{ "name": "users" }, { "name": "auth" }],
+        "components": {
+            "securitySchemes": {
+                "bearer": {
+                    "type": "http",
+                    "scheme": "bearer",
+                    "bearerFormat": "JWT",
+                    "description": "JWT from /auth/login or /auth/google. Send as `Authorization: Bearer <token>`."
+                }
+            },
+            "schemas": Value::Object(schemas),
+        },
+        "paths": Value::Object(paths),
+    })
 }
 
 /// Router serving the spec and Swagger UI. Merged into the app in `app.rs`.
 pub fn router() -> Router<AppState> {
     Router::new().merge(
         utoipa_swagger_ui::SwaggerUi::new("/api/v1/docs")
-            .url("/api/v1/openapi.json", openapi()),
+            .external_url_unchecked("/api/v1/openapi.json", openapi()),
     )
+}
+
+// --- helpers shared by the feature docs files --------------------------------
+
+/// Merge a feature's top-level JSON object into `map`.
+pub fn merge(map: &mut Map<String, Value>, contribution: Value) {
+    match contribution {
+        Value::Object(entries) => map.extend(entries),
+        other => panic!("a docs contribution must be a JSON object, got {other}"),
+    }
+}
+
+/// `$ref` to a component schema by name.
+pub fn schema_ref(name: &str) -> Value {
+    json!({ "$ref": format!("#/components/schemas/{name}") })
+}
+
+/// The success/error envelope schema; `data` is the payload's schema.
+pub fn envelope(data: Value) -> Value {
+    json!({
+        "type": "object",
+        "required": ["status_code", "message", "data"],
+        "properties": {
+            "status_code": { "type": "integer", "format": "int32", "description": "Mirrors the HTTP status code." },
+            "message": { "type": "string", "description": "Endpoint-specific, human-readable summary." },
+            "data": data,
+        }
+    })
+}
+
+/// An array schema whose items `$ref` a component.
+pub fn array_of(name: &str) -> Value {
+    json!({ "type": "array", "items": schema_ref(name) })
+}
+
+/// A response with a JSON body built from `schema` and a hand-written `example`.
+pub fn response(description: &str, schema: Value, example: Value) -> Value {
+    json!({
+        "description": description,
+        "content": { "application/json": { "schema": schema, "example": example } }
+    })
+}
+
+/// A JSON request body with a hand-written `example`.
+pub fn request_body(schema: Value, description: &str, example: Value) -> Value {
+    json!({
+        "required": true,
+        "description": description,
+        "content": { "application/json": { "schema": schema, "example": example } }
+    })
+}
+
+/// An `ApiError` response: the envelope with `data: null`.
+pub fn error_response(description: &str, status: u16, message: &str) -> Value {
+    response(
+        description,
+        schema_ref("ApiError"),
+        json!({ "status_code": status, "message": message, "data": null }),
+    )
+}
+
+/// An `ApiValidationError` (422) response carrying `errors`.
+pub fn validation_response(description: &str, errors: Value) -> Value {
+    response(
+        description,
+        schema_ref("ApiValidationError"),
+        json!({
+            "status_code": 422,
+            "message": "validation failed",
+            "data": null,
+            "errors": errors,
+        }),
+    )
+}
+
+/// Schemas shared by every feature: the response envelope shapes.
+fn common_schemas() -> Value {
+    json!({
+        "FieldError": {
+            "type": "object",
+            "required": ["field", "message"],
+            "properties": {
+                "field": { "type": "string", "description": "Name of the field that failed validation (e.g. `email`)." },
+                "message": { "type": "string", "description": "The validator's message for that field." },
+            }
+        },
+        "ApiError": {
+            "type": "object",
+            "required": ["status_code", "message", "data"],
+            "description": "Error envelope for every non-422 failure: no `errors` field at all.",
+            "properties": {
+                "status_code": { "type": "integer", "format": "int32", "description": "Mirrors the HTTP status code." },
+                "message": { "type": "string", "description": "The error message (e.g. `not found`, `unauthorized`, `service unavailable`)." },
+                "data": { "nullable": true, "description": "Always `null` on errors." },
+            }
+        },
+        "ApiValidationError": {
+            "type": "object",
+            "required": ["status_code", "message", "data", "errors"],
+            "description": "The 422 envelope: the only response shape that carries `errors`.",
+            "properties": {
+                "status_code": { "type": "integer", "format": "int32", "description": "Mirrors the HTTP status code (always 422 here)." },
+                "message": { "type": "string", "description": "Always `validation failed`." },
+                "data": { "nullable": true, "description": "Always `null`." },
+                "errors": { "type": "array", "items": schema_ref("FieldError"), "description": "One entry per failed field." },
+            }
+        },
+    })
 }
 
 #[cfg(test)]
@@ -96,10 +177,13 @@ mod tests {
 
     #[test]
     fn spec_has_envelope_auth_paths_and_examples() {
-        let doc = serde_json::to_value(openapi()).unwrap();
+        let doc = openapi();
 
         // The guide is embedded and the bearer scheme is declared.
-        assert!(doc["info"]["description"].as_str().unwrap().contains("Response envelope"));
+        assert!(doc["info"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("Response envelope"));
         assert_eq!(
             doc["components"]["securitySchemes"]["bearer"]["scheme"],
             "bearer"
@@ -111,22 +195,26 @@ mod tests {
         assert!(paths.contains_key("/users/{id}"));
         assert!(paths.contains_key("/auth/login"));
 
-        // Response example rendered, and protected op carries the security requirement.
-        assert!(doc["paths"]["/users"]["get"]["responses"]["200"]["content"]["application/json"]
-            ["example"]
+        // Response example rendered, and the protected op carries its security requirement.
+        assert!(doc["paths"]["/users"]["get"]["responses"]["200"]["content"]
+            ["application/json"]["example"]
             .is_object());
         assert!(doc["paths"]["/users/profile"]["get"]["security"].is_array());
 
         // Schemas are shared by name across features (the `$ref` link).
         let schemas = doc["components"]["schemas"].as_object().unwrap();
         assert!(schemas.contains_key("User"));
-        assert!(schemas.keys().any(|k| k.starts_with("ApiResponse")));
+        assert_eq!(
+            doc["paths"]["/auth/login"]["post"]["responses"]["200"]["content"]["application/json"]
+                ["schema"]["properties"]["data"]["$ref"],
+            "#/components/schemas/AuthResponse"
+        );
 
         // `errors` appears only on the 422 schema — success and other errors omit it.
-        assert!(schemas["ApiResponse_User"]["properties"].get("errors").is_none());
         assert!(schemas["ApiError"]["properties"].get("errors").is_none());
         assert!(schemas["ApiValidationError"]["properties"]
             .get("errors")
             .is_some());
+        assert!(schemas["User"]["properties"].get("password_hash").is_none());
     }
 }

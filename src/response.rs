@@ -7,10 +7,9 @@ use serde::Serialize;
 ///
 /// `data` is always present (null when absent). `errors` is omitted unless there
 /// is at least one field error (validation failures, HTTP 422).
-#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Serialize)]
 pub struct ApiResponse<T> {
     /// Mirrors the HTTP status code.
-    #[schema(example = 200)]
     pub status_code: u16,
     /// Endpoint-specific, human-readable summary (e.g. "Users retrieved").
     pub message: String,
@@ -18,11 +17,10 @@ pub struct ApiResponse<T> {
     /// Present only on 422 validation failures. Excluded from the success schema
     /// here; the 422 shape is documented separately as `ApiValidationError`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schema(ignore)]
     pub errors: Option<Vec<FieldError>>,
 }
 
-#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize)]
 pub struct FieldError {
     /// Name of the field that failed validation (e.g. `email`).
     pub field: String,

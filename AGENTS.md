@@ -198,13 +198,16 @@ Endpoints: `GET /users`, `POST /users`, `GET /users/{id}`, `GET /users/profile` 
 
 The `docs` module assembles one OpenAPI 3 document and serves it over HTTP:
 `GET /api/v1/openapi.json` (the spec, with the guide in `info.description`) and
-`GET /api/v1/docs` (Swagger UI). Each feature contributes a `docs.rs` with a
-`#[derive(OpenApi)]` type (paths + schemas), merged in `docs::openapi()`; schemas
-link by name across features, so `User` is one `$ref`. Handlers carry a
-`#[utoipa::path(...)]` attribute, and models derive `utoipa::ToSchema` (with
-`#[schema(...)]` rules/examples) next to their serde derives. The prose guide for
+`GET /api/v1/docs` (Swagger UI). The spec is **hand-written JSON** — there is no
+code generation and controllers/models carry no documentation code. Each feature
+contributes a `docs.rs` exposing `paths()` and `schemas()` (each a JSON object),
+merged in `docs::openapi()`; schemas link by name across features, so `User` is
+one `$ref`. `docs::openapi()` also owns the shared envelope schemas (`ApiError`,
+`ApiValidationError`, `FieldError`) and the `envelope`/`response`/`error_response`
+/`validation_response` helpers the feature files build with. The prose guide for
 agents lives in `src/docs/guide.md`, embedded at compile time. Rules that garde
-enforces but JSON Schema can't express are written into field doc comments.
+enforces but JSON Schema can't express are written into the guide and field
+descriptions.
 
 Auth env: `JWT_SECRET` (random per boot if unset), `JWT_TTL_SECS`, and
 `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` + `GOOGLE_REDIRECT_URI` (all three for Google).

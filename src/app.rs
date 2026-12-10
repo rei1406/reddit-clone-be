@@ -26,6 +26,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/", get(redirect_to_api))
         .nest("/api/v1", api)
+        .merge(crate::docs::router())
         .with_state(state)
 }
 
@@ -42,26 +43,31 @@ struct ApiInfo {
 }
 
 async fn api_root() -> Api<ApiInfo> {
-    Api::ok(ApiInfo {
-        name: "reddit-clone API",
-        version: "v1",
-        message: "Welcome! The API is up and running.",
-        endpoints: &[
-            "GET /api/v1/users",
-            "POST /api/v1/users",
-            "GET /api/v1/users/{id}",
-            "GET /api/v1/users/profile",
-            "POST /api/v1/users/profile/avatar/presign",
-            "PUT /api/v1/users/profile/avatar",
-            "POST /api/v1/users/profile/banner/presign",
-            "PUT /api/v1/users/profile/banner",
-            "POST /api/v1/auth/register",
-            "POST /api/v1/auth/login",
-            "GET /api/v1/auth/google",
-            "GET /api/v1/auth/google/callback",
-            "POST /api/v1/auth/forgot-password",
-            "POST /api/v1/auth/reset-password",
-            "POST /api/v1/auth/verify-email",
-        ],
-    })
+    Api::ok(
+        "API index",
+        ApiInfo {
+            name: "reddit-clone API",
+            version: "v1",
+            message: "Welcome! The API is up and running.",
+            endpoints: &[
+                "GET /api/v1/openapi.json (OpenAPI spec + agent guide)",
+                "GET /api/v1/docs (Swagger UI)",
+                "GET /api/v1/users",
+                "POST /api/v1/users",
+                "GET /api/v1/users/{id}",
+                "GET /api/v1/users/profile",
+                "POST /api/v1/users/profile/avatar/presign",
+                "PUT /api/v1/users/profile/avatar",
+                "POST /api/v1/users/profile/banner/presign",
+                "PUT /api/v1/users/profile/banner",
+                "POST /api/v1/auth/register",
+                "POST /api/v1/auth/login",
+                "GET /api/v1/auth/google",
+                "GET /api/v1/auth/google/callback",
+                "POST /api/v1/auth/forgot-password",
+                "POST /api/v1/auth/reset-password",
+                "POST /api/v1/auth/verify-email",
+            ],
+        },
+    )
 }

@@ -2,6 +2,7 @@ mod app;
 mod auth;
 mod config;
 mod db;
+mod docs;
 mod error;
 mod response;
 mod storage;

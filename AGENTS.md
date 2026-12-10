@@ -92,7 +92,7 @@ takes the auth config (the pool is an `Arc` internally, so cloning is cheap).
   ```rust
   async fn profile(State(state): State<AppState>, auth: AuthUser) -> Result<Api<User>, AppError> {
       let user = UserService::new(state.db).get(auth.user_id).await?;
-      Ok(Api::ok(user))
+      Ok(Api::ok("Profile retrieved", user))
   }
   ```
 
@@ -114,9 +114,11 @@ Every response uses one envelope (`src/response.rs`), NestJS-style:
 - `status_code` mirrors the HTTP status.
 
 Controllers return **only the success value**, wrapped once via `Api`:
-`Ok(Api::ok(value))` for reads, `Ok(Api::created(value))` for creates. The envelope and
-HTTP status are added by `Api`'s `IntoResponse` (like a Nest interceptor). Handlers
-still return `Result<_, AppError>` so `?` bubbles failures to the error handler.
+`Ok(Api::ok("Users retrieved", value))` for reads, `Ok(Api::created("User created", value))`
+for creates — the first argument is an endpoint-specific, informative message (never a
+generic "OK"). The envelope and HTTP status are added by `Api`'s `IntoResponse` (like a
+Nest interceptor). Handlers still return `Result<_, AppError>` so `?` bubbles failures to
+the error handler.
 
 ## Errors
 
@@ -169,7 +171,11 @@ unknown route) still emit axum's default plain-text body, not this envelope. Wra
 ## Conventions
 
 - `snake_case` for functions/vars, `PascalCase` for types, files as listed above.
-- Handlers return `Result<Api<T>, AppError>` (or `Result<Api<Vec<T>>, AppError>`); use `Api::ok` for reads and `Api::created` for writes.
+- **Env changes go in both `.env` and `.env.example`.** When you add or change a
+  variable, update `.env` *and* `.env.example` with the same keys and comments
+  (`.env` holds real values, `.env.example` leaves secrets blank). Never update only
+  `.env.example`.
+- Handlers return `Result<Api<T>, AppError>` (or `Result<Api<Vec<T>>, AppError>`); use `Api::ok(msg, value)` for reads and `Api::created(msg, value)` for writes, with a per-endpoint informative `message`.
 - The controller's `Json(input): Json<Create…>` payload is a garde-validated model.
 - Keep the controller body to a few lines: build service, call it, wrap in `Json`.
 
@@ -187,6 +193,18 @@ Endpoints: `GET /users`, `POST /users`, `GET /users/{id}`, `GET /users/profile` 
 `POST /users/profile/{avatar,banner}/presign` + `PUT /users/profile/{avatar,banner}` (Bearer uploads),
 `POST /auth/{register,login,forgot-password,reset-password,verify-email}`, and
 `GET /auth/google` + `GET /auth/google/callback` (OAuth code flow).
+
+### API docs (OpenAPI)
+
+The `docs` module assembles one OpenAPI 3 document and serves it over HTTP:
+`GET /api/v1/openapi.json` (the spec, with the guide in `info.description`) and
+`GET /api/v1/docs` (Swagger UI). Each feature contributes a `docs.rs` with a
+`#[derive(OpenApi)]` type (paths + schemas), merged in `docs::openapi()`; schemas
+link by name across features, so `User` is one `$ref`. Handlers carry a
+`#[utoipa::path(...)]` attribute, and models derive `utoipa::ToSchema` (with
+`#[schema(...)]` rules/examples) next to their serde derives. The prose guide for
+agents lives in `src/docs/guide.md`, embedded at compile time. Rules that garde
+enforces but JSON Schema can't express are written into field doc comments.
 
 Auth env: `JWT_SECRET` (random per boot if unset), `JWT_TTL_SECS`, and
 `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` + `GOOGLE_REDIRECT_URI` (all three for Google).

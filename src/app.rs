@@ -6,6 +6,7 @@ use sqlx::PgPool;
 
 use crate::config::GoogleOAuth;
 use crate::response::Api;
+use crate::storage::service::StorageService;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -13,6 +14,7 @@ pub struct AppState {
     pub jwt_secret: String,
     pub jwt_ttl_secs: i64,
     pub google_oauth: Option<GoogleOAuth>,
+    pub storage: Option<StorageService>,
 }
 
 pub fn router(state: AppState) -> Router {
@@ -49,6 +51,10 @@ async fn api_root() -> Api<ApiInfo> {
             "POST /api/v1/users",
             "GET /api/v1/users/{id}",
             "GET /api/v1/users/profile",
+            "POST /api/v1/users/profile/avatar/presign",
+            "PUT /api/v1/users/profile/avatar",
+            "POST /api/v1/users/profile/banner/presign",
+            "PUT /api/v1/users/profile/banner",
             "POST /api/v1/auth/register",
             "POST /api/v1/auth/login",
             "GET /api/v1/auth/google",

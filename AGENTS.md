@@ -184,8 +184,25 @@ cargo run --bin seed             # optional: insert dummy data (seeds/seed.sql)
 ```
 
 Endpoints: `GET /users`, `POST /users`, `GET /users/{id}`, `GET /users/profile` (Bearer),
+`POST /users/profile/{avatar,banner}/presign` + `PUT /users/profile/{avatar,banner}` (Bearer uploads),
 `POST /auth/{register,login,forgot-password,reset-password,verify-email}`, and
 `GET /auth/google` + `GET /auth/google/callback` (OAuth code flow).
 
 Auth env: `JWT_SECRET` (random per boot if unset), `JWT_TTL_SECS`, and
 `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` + `GOOGLE_REDIRECT_URI` (all three for Google).
+
+### Uploads (storage)
+
+The `storage` module owns S3 access but has **no HTTP layer**: it exposes
+`StorageService::presign_put(kind, owner_id, content_type)` and `public_url(key)`,
+plus the key layout/allowlist in `keys.rs`. Uploads are disabled unless `S3_BUCKET`
+and `CDN_BASE_URL` are set (`AppState::storage: Option<StorageService>`); handlers
+return `AppError::Unavailable` (503) when off. The bucket is private and reads go
+through CloudFront + OAC, so the app only ever **stores** the fixed public URL — it
+never serves files or signs reads. Presigning is a write path: the client PUTs the
+bytes to the presigned URL, then confirms. Confirm validates the key
+(`keys::is_valid_key`) before saving, so a client cannot store another user's object
+or an arbitrary path. Writes to `users.avatar_url`/`banner_url` live in the `users`
+module (controller -> service -> repository); the users service calls the storage
+service for presigning. Env: `S3_BUCKET`, `CDN_BASE_URL`, `AWS_REGION`,
+`S3_PRESIGN_EXPIRY_SECS` (+ standard AWS credential env).

@@ -43,6 +43,9 @@ with the database `reddit_clone`.
 | `JWT_SECRET`   | random per boot                                             | Access-token signing key |
 | `JWT_TTL_SECS` | `604800`                                                    | Access-token lifetime  |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_REDIRECT_URI` | *(unset)* | Enables Google login (all three required) |
+| `S3_BUCKET` / `CDN_BASE_URL` | *(unset)* | Enables file uploads (both required) |
+| `AWS_REGION` | `us-east-1` | S3 region (creds via `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`, or an IAM role) |
+| `S3_PRESIGN_EXPIRY_SECS` | `900` | Presigned PUT lifetime |
 
 ## Run in dev
 
@@ -106,6 +109,10 @@ Base URL: `http://localhost:3000`
 | POST   | `/users`      | Create a user    |
 | GET    | `/users/{id}` | Get one user     |
 | GET    | `/users/profile` | Current user (**requires** `Authorization: Bearer <jwt>`) |
+| POST   | `/users/profile/avatar/presign` | Presign an avatar upload (**Bearer**) |
+| PUT    | `/users/profile/avatar` | Confirm avatar upload (**Bearer**) |
+| POST   | `/users/profile/banner/presign` | Presign a banner upload (**Bearer**) |
+| PUT    | `/users/profile/banner` | Confirm banner upload (**Bearer**) |
 | POST   | `/auth/register` | Register (username, display_name, email, password) |
 | POST   | `/auth/login` | Login with email + password → access token |
 | GET    | `/auth/google` | Redirect to Google consent (starts OAuth code flow) |
@@ -143,6 +150,46 @@ curl -X POST http://localhost:3000/users \
   -d '{"username": "carol", "email": "carol@example.com"}'
 ```
 
+## File uploads (S3 + CloudFront)
+
+One **private** bucket holds every object; the only public read path is a
+**CloudFront distribution with OAC** in front of it. The app never serves files —
+it mints presigned PUT URLs for writes and stores the fixed CloudFront URL.
+
+Flow (avatar example):
+
+```sh
+# 1. Ask for a presigned PUT (server picks the key: avatars/{userId}/{uuid}.jpg)
+curl -X POST "$BASE/users/profile/avatar/presign" -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"content_type":"image/jpeg"}'
+# -> { key, upload_url, public_url, expires_in }
+
+# 2. PUT the bytes straight to S3 (no auth header; the URL is the signature)
+curl -X PUT "$UPLOAD_URL" -H 'content-type: image/jpeg' --data-binary @me.jpg
+
+# 3. Confirm; the server validates the key and stores public_url
+curl -X PUT "$BASE/users/profile/avatar" -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d "{\"key\":\"$KEY\"}"
+```
+
+Key layout: `avatars/{userId}/{uuid}.jpg`, `banners/{userId}/{uuid}.jpg`,
+`posts/{postId}/images/{uuid}.jpg`, `posts/{postId}/videos/{uuid}.mp4`. The UUID is
+minted server-side, so a re-upload never overwrites the previous object. Accepted
+types: `image/jpeg|png|webp|gif` and `video/mp4|webm|quicktime`.
+
+Confirm is a trust boundary: the key must match `{prefix}/{userId}/{uuid}.{ext}`
+with an allowed extension, so a client cannot store another user's object or an
+arbitrary path.
+
+Infra you must provision (outside this repo):
+
+- Bucket policy that denies public access and allows the CloudFront OAC only.
+- A CloudFront distribution with that OAC as origin access; `CDN_BASE_URL` is its domain.
+- Bucket **CORS** allowing your web origin, method `PUT`, and the `Content-Type` header.
+- There is **no upload size cap**: a presigned PUT cannot enforce `Content-Length`.
+  If you need one, switch to an S3 POST policy with `content-length-range` (or a
+  CloudFront/edge check).
+
 ## Project layout
 
 ```
@@ -166,6 +213,9 @@ src/
     model.rs
     guard.rs
     google.rs
+  storage/       # S3 presigned uploads + key layout (no HTTP layer)
+    keys.rs      # UploadKind, key builder, content-type allowlist
+    service.rs   # presign_put + CloudFront public_url
 migrations/      # schema, applied automatically
 seeds/           # dummy data, run manually
 ```

@@ -42,4 +42,22 @@ impl UserRepository {
         .fetch_one(&self.db)
         .await
     }
+
+    /// Sets a profile image URL (`avatar_url` or `banner_url`). The column name is
+    /// a compile-time constant chosen by the caller, never user input.
+    pub async fn set_image_url(
+        &self,
+        id: Uuid,
+        column: &str,
+        url: &str,
+    ) -> Result<Option<User>, sqlx::Error> {
+        sqlx::query_as::<_, User>(&format!(
+            "UPDATE users SET {column} = $2, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL \
+             RETURNING {COLUMNS}"
+        ))
+        .bind(id)
+        .bind(url)
+        .fetch_optional(&self.db)
+        .await
+    }
 }

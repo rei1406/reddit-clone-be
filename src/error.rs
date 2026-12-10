@@ -14,6 +14,8 @@ pub enum AppError {
     Unauthorized,
     #[error("forbidden")]
     Forbidden,
+    #[error("service unavailable")]
+    Unavailable,
     #[error("validation failed")]
     Validation(Vec<FieldError>),
     #[error("internal server error")]
@@ -28,6 +30,11 @@ impl AppError {
             AppError::NotFound => (StatusCode::NOT_FOUND, "not found", vec![]),
             AppError::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized", vec![]),
             AppError::Forbidden => (StatusCode::FORBIDDEN, "forbidden", vec![]),
+            AppError::Unavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "service unavailable",
+                vec![],
+            ),
             AppError::Validation(errors) => (
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "validation failed",

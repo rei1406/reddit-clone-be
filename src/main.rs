@@ -4,6 +4,7 @@ mod config;
 mod db;
 mod error;
 mod response;
+mod storage;
 mod users;
 
 use tracing_subscriber::layer::SubscriberExt;
@@ -29,11 +30,20 @@ async fn main() {
         .await
         .expect("failed to run migrations");
 
+    let storage = match &config.storage {
+        Some(cfg) => Some(storage::service::StorageService::new(cfg).await),
+        None => {
+            tracing::warn!("S3_BUCKET/CDN_BASE_URL not set; file uploads are disabled");
+            None
+        }
+    };
+
     let app = app::router(app::AppState {
         db: pool,
         jwt_secret: config.jwt_secret,
         jwt_ttl_secs: config.jwt_ttl_secs,
         google_oauth: config.google_oauth,
+        storage,
     });
     let addr = format!("0.0.0.0:{}", config.port);
     let listener = tokio::net::TcpListener::bind(&addr)

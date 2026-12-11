@@ -13,7 +13,7 @@ Every successful response (and every error) uses one envelope. `errors` is
 A success (200/201) — note there is no `errors` key:
 
 ```json
-{ "status_code": 200, "message": "Users retrieved", "data": [ { "id": "..." } ] }
+{ "status_code": 200, "message": "All users retrieved successfully", "data": [ { "id": "..." } ] }
 ```
 
 A validation failure (422) — the only shape that carries `errors`:
@@ -21,7 +21,7 @@ A validation failure (422) — the only shape that carries `errors`:
 ```json
 {
   "status_code": 422,
-  "message": "validation failed",
+  "message": "Request validation failed; see the errors array for each invalid field",
   "data": null,
   "errors": [{ "field": "email", "message": "email is not a valid email" }]
 }
@@ -30,8 +30,17 @@ A validation failure (422) — the only shape that carries `errors`:
 - `data` is **always** present; `null` when there is nothing to return.
 - `errors` is **omitted** unless there is at least one validation error (HTTP 422),
   in which case it is a non-empty array of `{ "field": "...", "message": "..." }`.
-- `message` is an endpoint-specific, human-readable summary (e.g. "Users retrieved",
-  "Logged in", "Avatar updated") — not a generic "OK".
+- `message` is a specific, human-readable sentence describing what happened, not a
+  generic "OK". Success examples: "All users retrieved successfully", "Logged in
+  successfully; use the access token as a Bearer token on protected routes",
+  "Avatar updated successfully". Error examples: "No account is registered with that
+  email address" (login, unknown email), "The password is incorrect for this account"
+  (login, wrong password), "No user exists with the given id", and "The password
+  reset token is invalid, expired, or already used". Login keeps the two failures
+  distinct on purpose so a normal user knows whether to sign up or retry the
+  password, since the register endpoint already reveals whether an email is taken.
+  An error always names the concrete cause, so a client is never left with only
+  "unauthorized" or "something went wrong".
 - `status_code` mirrors the HTTP status.
 
 Read endpoints wrap the value in `data`; create endpoints use HTTP 201.
@@ -52,12 +61,15 @@ operations carry `security: [{ bearer: [] }]`. A missing/invalid token is `401`.
 | HTTP | Meaning | `errors` |
 |------|---------|----------|
 | 400  | malformed JSON / wrong content-type (axum default body, not the envelope) | – |
-| 401  | missing or invalid bearer token | – |
-| 403  | forbidden | – |
-| 404  | not found | – |
+| 401  | authentication failed: missing/invalid/expired token, wrong credentials or a bad one-time token | – |
+| 403  | the account is not allowed to do this (e.g. suspended) | – |
+| 404  | the requested resource does not exist | – |
 | 422  | request failed validation | yes, `[{ field, message }]` |
-| 500  | internal error | – |
+| 500  | unexpected server/database error; a specific message is returned and the cause is logged | – |
 | 503  | uploads disabled (S3/CDN not configured) | – |
+
+Every error's `message` states the concrete cause in plain language; it is never a
+bare reason phrase.
 
 ## Validation rules (garde)
 

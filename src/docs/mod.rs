@@ -129,7 +129,7 @@ pub fn validation_response(description: &str, errors: Value) -> Value {
         schema_ref("ApiValidationError"),
         json!({
             "status_code": 422,
-            "message": "validation failed",
+            "message": "Request validation failed; see the errors array for each invalid field",
             "data": null,
             "errors": errors,
         }),
@@ -153,7 +153,7 @@ fn common_schemas() -> Value {
             "description": "Error envelope for every non-422 failure: no `errors` field at all.",
             "properties": {
                 "status_code": { "type": "integer", "format": "int32", "description": "Mirrors the HTTP status code." },
-                "message": { "type": "string", "description": "The error message (e.g. `not found`, `unauthorized`, `service unavailable`)." },
+                "message": { "type": "string", "description": "Specific, human-readable reason (e.g. `No account is registered with that email address`, `The password is incorrect for this account`, `No user exists with the given id`)." },
                 "data": { "nullable": true, "description": "Always `null` on errors." },
             }
         },
@@ -163,7 +163,7 @@ fn common_schemas() -> Value {
             "description": "The 422 envelope: the only response shape that carries `errors`.",
             "properties": {
                 "status_code": { "type": "integer", "format": "int32", "description": "Mirrors the HTTP status code (always 422 here)." },
-                "message": { "type": "string", "description": "Always `validation failed`." },
+                "message": { "type": "string", "description": "Names the 422 cause and points at `errors`: `Request validation failed; see the errors array for each invalid field`." },
                 "data": { "nullable": true, "description": "Always `null`." },
                 "errors": { "type": "array", "items": schema_ref("FieldError"), "description": "One entry per failed field." },
             }

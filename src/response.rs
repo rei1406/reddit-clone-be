@@ -11,7 +11,7 @@ use serde::Serialize;
 pub struct ApiResponse<T> {
     /// Mirrors the HTTP status code.
     pub status_code: u16,
-    /// Endpoint-specific, human-readable summary (e.g. "Users retrieved").
+    /// Endpoint-specific, human-readable sentence (e.g. "All users retrieved successfully").
     pub message: String,
     pub data: Option<T>,
     /// Present only on 422 validation failures. Excluded from the success schema

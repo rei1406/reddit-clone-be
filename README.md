@@ -135,10 +135,13 @@ once email sending lands.
 Every response has the same shape:
 
 ```json
-{ "status_code": 200, "message": "OK", "data": { }, "errors": null }
+{ "status_code": 200, "message": "All users retrieved successfully", "data": { }, "errors": null }
 ```
 
 - `data` is always present (`null` when empty).
+- `message` is a specific, human-readable sentence describing the outcome; errors
+  name the concrete cause (e.g. `The password is incorrect for this account`) rather than a bare
+  status phrase.
 - `errors` appears **only** on `422` validation failures:
   `[{ "field": "email", "message": "..." }]`.
 

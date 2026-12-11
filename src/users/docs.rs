@@ -131,7 +131,7 @@ pub fn paths() -> Value {
                     "200": response(
                         "All users",
                         envelope(array_of("User")),
-                        json!({ "status_code": 200, "message": "Users retrieved", "data": [user_example()] })
+                        json!({ "status_code": 200, "message": "All users retrieved successfully", "data": [user_example()] })
                     )
                 }
             },
@@ -145,9 +145,9 @@ pub fn paths() -> Value {
                 ),
                 "responses": {
                     "201": response(
-                        "User created",
+                        "User created successfully; the response carries the new account",
                         envelope(schema_ref("User")),
-                        json!({ "status_code": 201, "message": "User created", "data": user_example() })
+                        json!({ "status_code": 201, "message": "User account created successfully", "data": user_example() })
                     ),
                     "422": validation_response(
                         "Username or email failed validation",
@@ -170,11 +170,11 @@ pub fn paths() -> Value {
                 }],
                 "responses": {
                     "200": response(
-                        "The user",
+                        "The user with the requested id",
                         envelope(schema_ref("User")),
-                        json!({ "status_code": 200, "message": "User retrieved", "data": user_example() })
+                        json!({ "status_code": 200, "message": "User retrieved successfully", "data": user_example() })
                     ),
-                    "404": error_response("No user with that id", 404, "not found")
+                    "404": error_response("No user exists with the given id", 404, "No user exists with the given id")
                 }
             }
         },
@@ -186,11 +186,11 @@ pub fn paths() -> Value {
                 "security": [{ "bearer": [] }],
                 "responses": {
                     "200": response(
-                        "The current user",
+                        "The current user, resolved from the bearer token",
                         envelope(schema_ref("User")),
-                        json!({ "status_code": 200, "message": "Profile retrieved", "data": user_example() })
+                        json!({ "status_code": 200, "message": "Your profile retrieved successfully", "data": user_example() })
                     ),
-                    "401": error_response("Missing or invalid token", 401, "unauthorized")
+                    "401": error_response("Missing or invalid token", 401, "Authentication required: send an `Authorization: Bearer <token>` header")
                 }
             }
         },
@@ -208,14 +208,14 @@ pub fn paths() -> Value {
                     "200": response(
                         "Presigned PUT for the avatar; upload the bytes to `upload_url`, then confirm with `key`",
                         envelope(schema_ref("UploadTicket")),
-                        json!({ "status_code": 200, "message": "Avatar upload URL created", "data": upload_ticket_example("avatars", "png") })
+                        json!({ "status_code": 200, "message": "Avatar upload URL created; upload the image bytes to upload_url, then confirm with the returned key", "data": upload_ticket_example("avatars", "png") })
                     ),
-                    "401": error_response("Missing or invalid token", 401, "unauthorized"),
+                    "401": error_response("Missing or invalid token", 401, "Authentication required: send an `Authorization: Bearer <token>` header"),
                     "422": validation_response(
                         "Unsupported image content type",
-                        json!([{ "field": "content_type", "message": "unsupported image content type" }])
+                        json!([{ "field": "content_type", "message": "content_type must be one of image/jpeg, image/png, image/webp or image/gif" }])
                     ),
-                    "503": error_response("File uploads are disabled (S3/CDN not configured)", 503, "service unavailable")
+                    "503": error_response("File uploads are disabled (S3/CDN not configured)", 503, "File uploads are disabled because S3/CDN storage is not configured")
                 }
             }
         },
@@ -231,11 +231,11 @@ pub fn paths() -> Value {
                 ),
                 "responses": {
                     "200": response(
-                        "Avatar stored; the updated user",
+                        "Avatar stored; returns the updated user",
                         envelope(schema_ref("User")),
-                        json!({ "status_code": 200, "message": "Avatar updated", "data": user_example() })
+                        json!({ "status_code": 200, "message": "Avatar updated successfully", "data": user_example() })
                     ),
-                    "401": error_response("Missing or invalid token", 401, "unauthorized"),
+                    "401": error_response("Missing or invalid token", 401, "Authentication required: send an `Authorization: Bearer <token>` header"),
                     "422": validation_response(
                         "Key is empty or was not minted for this user",
                         json!([{ "field": "key", "message": "key does not match a pending upload for this user" }])
@@ -257,14 +257,14 @@ pub fn paths() -> Value {
                     "200": response(
                         "Presigned PUT for the banner; upload the bytes to `upload_url`, then confirm with `key`",
                         envelope(schema_ref("UploadTicket")),
-                        json!({ "status_code": 200, "message": "Banner upload URL created", "data": upload_ticket_example("banners", "jpg") })
+                        json!({ "status_code": 200, "message": "Banner upload URL created; upload the image bytes to upload_url, then confirm with the returned key", "data": upload_ticket_example("banners", "jpg") })
                     ),
-                    "401": error_response("Missing or invalid token", 401, "unauthorized"),
+                    "401": error_response("Missing or invalid token", 401, "Authentication required: send an `Authorization: Bearer <token>` header"),
                     "422": validation_response(
                         "Unsupported image content type",
-                        json!([{ "field": "content_type", "message": "unsupported image content type" }])
+                        json!([{ "field": "content_type", "message": "content_type must be one of image/jpeg, image/png, image/webp or image/gif" }])
                     ),
-                    "503": error_response("File uploads are disabled (S3/CDN not configured)", 503, "service unavailable")
+                    "503": error_response("File uploads are disabled (S3/CDN not configured)", 503, "File uploads are disabled because S3/CDN storage is not configured")
                 }
             }
         },
@@ -280,11 +280,11 @@ pub fn paths() -> Value {
                 ),
                 "responses": {
                     "200": response(
-                        "Banner stored; the updated user",
+                        "Banner stored; returns the updated user",
                         envelope(schema_ref("User")),
-                        json!({ "status_code": 200, "message": "Banner updated", "data": user_example() })
+                        json!({ "status_code": 200, "message": "Banner updated successfully", "data": user_example() })
                     ),
-                    "401": error_response("Missing or invalid token", 401, "unauthorized"),
+                    "401": error_response("Missing or invalid token", 401, "Authentication required: send an `Authorization: Bearer <token>` header"),
                     "422": validation_response(
                         "Key is empty or was not minted for this user",
                         json!([{ "field": "key", "message": "key does not match a pending upload for this user" }])

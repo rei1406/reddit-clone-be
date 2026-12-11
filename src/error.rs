@@ -6,48 +6,68 @@ use crate::response::{ApiResponse, FieldError};
 
 /// The single error type crossing layer boundaries. HTTP status codes are
 /// resolved here, once, so controllers and services never build responses.
+///
+/// Each variant carries a message written for the client: it names the concrete
+/// failure ("No account is registered with that email address") instead of the generic
+/// ("unauthorized"), so a caller is never left guessing. Use the constructor
+/// helpers below rather than building the variant by hand.
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
-    #[error("not found")]
-    NotFound,
-    #[error("unauthorized")]
-    Unauthorized,
-    #[error("forbidden")]
-    Forbidden,
-    #[error("service unavailable")]
-    Unavailable,
+    #[error("{0}")]
+    NotFound(String),
+    #[error("{0}")]
+    Unauthorized(String),
+    #[error("{0}")]
+    Forbidden(String),
+    #[error("{0}")]
+    Unavailable(String),
     #[error("validation failed")]
     Validation(Vec<FieldError>),
-    #[error("internal server error")]
-    Internal,
-    #[error("internal server error")]
+    #[error("{0}")]
+    Internal(String),
+    #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
 }
 
 impl AppError {
-    fn parts(&self) -> (StatusCode, &'static str, Vec<FieldError>) {
+    pub fn not_found(message: impl Into<String>) -> Self {
+        Self::NotFound(message.into())
+    }
+
+    pub fn unauthorized(message: impl Into<String>) -> Self {
+        Self::Unauthorized(message.into())
+    }
+
+    pub fn forbidden(message: impl Into<String>) -> Self {
+        Self::Forbidden(message.into())
+    }
+
+    pub fn unavailable(message: impl Into<String>) -> Self {
+        Self::Unavailable(message.into())
+    }
+
+    pub fn internal(message: impl Into<String>) -> Self {
+        Self::Internal(message.into())
+    }
+
+    fn parts(&self) -> (StatusCode, &str, Vec<FieldError>) {
         match self {
-            AppError::NotFound => (StatusCode::NOT_FOUND, "not found", vec![]),
-            AppError::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized", vec![]),
-            AppError::Forbidden => (StatusCode::FORBIDDEN, "forbidden", vec![]),
-            AppError::Unavailable => (
-                StatusCode::SERVICE_UNAVAILABLE,
-                "service unavailable",
-                vec![],
-            ),
+            AppError::NotFound(message) => (StatusCode::NOT_FOUND, message, vec![]),
+            AppError::Unauthorized(message) => (StatusCode::UNAUTHORIZED, message, vec![]),
+            AppError::Forbidden(message) => (StatusCode::FORBIDDEN, message, vec![]),
+            AppError::Unavailable(message) => {
+                (StatusCode::SERVICE_UNAVAILABLE, message, vec![])
+            }
             AppError::Validation(errors) => (
                 StatusCode::UNPROCESSABLE_ENTITY,
-                "validation failed",
+                "Request validation failed; see the errors array for each invalid field",
                 errors.clone(),
             ),
+            AppError::Internal(message) => (StatusCode::INTERNAL_SERVER_ERROR, message, vec![]),
+            // The real sqlx error is logged in `into_response`, never returned.
             AppError::Database(_) => (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "internal server error",
-                vec![],
-            ),
-            AppError::Internal => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "internal server error",
+                "An unexpected database error occurred; the request could not be completed. Please try again later.",
                 vec![],
             ),
         }

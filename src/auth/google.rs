@@ -58,17 +58,19 @@ pub async fn exchange_code(
         .await
         .map_err(|err| {
             tracing::error!("google token exchange request failed: {err}");
-            AppError::Unauthorized
+            AppError::unauthorized("Could not reach Google to complete sign-in; please try again")
         })?;
 
     if !token_response.status().is_success() {
         tracing::warn!("google token exchange rejected: {}", token_response.status());
-        return Err(AppError::Unauthorized);
+        return Err(AppError::unauthorized(
+            "Google rejected the sign-in attempt; please start again",
+        ));
     }
 
     let token: TokenResponse = token_response.json().await.map_err(|err| {
         tracing::error!("google token exchange decode failed: {err}");
-        AppError::Unauthorized
+        AppError::unauthorized("Google returned an unreadable token response; please try again")
     })?;
 
     let info: UserInfo = client
@@ -78,23 +80,25 @@ pub async fn exchange_code(
         .await
         .map_err(|err| {
             tracing::error!("google userinfo request failed: {err}");
-            AppError::Unauthorized
+            AppError::unauthorized("Could not fetch your Google profile; please try again")
         })?
         .error_for_status()
         .map_err(|err| {
             tracing::error!("google userinfo rejected: {err}");
-            AppError::Unauthorized
+            AppError::unauthorized("Google refused to share your profile; please try again")
         })?
         .json()
         .await
         .map_err(|err| {
             tracing::error!("google userinfo decode failed: {err}");
-            AppError::Unauthorized
+            AppError::unauthorized("Google returned an unreadable profile; please try again")
         })?;
 
     Ok(GoogleUser {
         sub: info.sub,
-        email: info.email.ok_or(AppError::Unauthorized)?,
+        email: info
+            .email
+            .ok_or_else(|| AppError::unauthorized("Your Google account has no email address"))?,
         email_verified: info.email_verified.unwrap_or(false),
     })
 }

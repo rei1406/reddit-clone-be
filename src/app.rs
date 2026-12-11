@@ -3,6 +3,7 @@ use axum::routing::get;
 use axum::Router;
 use serde::Serialize;
 use sqlx::PgPool;
+use tower_http::cors::CorsLayer;
 
 use crate::config::GoogleOAuth;
 use crate::response::Api;
@@ -27,6 +28,8 @@ pub fn router(state: AppState) -> Router {
         .route("/", get(redirect_to_api))
         .nest("/api/v1", api)
         .merge(crate::docs::router())
+        // shortcut: allow-all CORS, tighten to specific origins before production
+        .layer(CorsLayer::permissive())
         .with_state(state)
 }
 
@@ -44,7 +47,7 @@ struct ApiInfo {
 
 async fn api_root() -> Api<ApiInfo> {
     Api::ok(
-        "API index",
+        "The reddit-clone API is running; available endpoints are listed in data.endpoints",
         ApiInfo {
             name: "reddit-clone API",
             version: "v1",

@@ -78,7 +78,7 @@ takes the auth config (the pool is an `Arc` internally, so cloning is cheap).
   special) is a garde `custom` rule in `auth/model.rs` and surfaces as a normal 422.
 - Login and Google both end in a **JWT**. The `AuthUser` extractor
   (`auth/guard.rs`) validates `Authorization: Bearer <jwt>` and yields `user_id`,
-  rejecting with `AppError::Unauthorized` (401).
+  rejecting with `AppError::unauthorized(...)` (401) and an explanatory message.
 - Google uses the server-side **authorization-code flow** (we never trust the
   frontend): `GET /auth/google` redirects to Google and sets a short-lived HttpOnly
   `oauth_state` cookie; `GET /auth/google/callback` checks `state` against that
@@ -92,7 +92,7 @@ takes the auth config (the pool is an `Arc` internally, so cloning is cheap).
   ```rust
   async fn profile(State(state): State<AppState>, auth: AuthUser) -> Result<Api<User>, AppError> {
       let user = UserService::new(state.db).get(auth.user_id).await?;
-      Ok(Api::ok("Profile retrieved", user))
+      Ok(Api::ok("Your profile retrieved successfully", user))
   }
   ```
 
@@ -105,7 +105,7 @@ takes the auth config (the pool is an `Arc` internally, so cloning is cheap).
 Every response uses one envelope (`src/response.rs`), NestJS-style:
 
 ```json
-{ "status_code": 200, "message": "OK", "data": { }, "errors": null }
+{ "status_code": 200, "message": "All users retrieved successfully", "data": { }, "errors": null }
 ```
 
 - `data` is **always** present, `null` when there is none.
@@ -114,7 +114,7 @@ Every response uses one envelope (`src/response.rs`), NestJS-style:
 - `status_code` mirrors the HTTP status.
 
 Controllers return **only the success value**, wrapped once via `Api`:
-`Ok(Api::ok("Users retrieved", value))` for reads, `Ok(Api::created("User created", value))`
+`Ok(Api::ok("All users retrieved successfully", value))` for reads, `Ok(Api::created("User account created successfully", value))`
 for creates — the first argument is an endpoint-specific, informative message (never a
 generic "OK"). The envelope and HTTP status are added by `Api`'s `IntoResponse` (like a
 Nest interceptor). Handlers still return `Result<_, AppError>` so `?` bubbles failures to
@@ -128,12 +128,17 @@ variant and its status in `parts()` when a new failure mode appears.
 
 | Variant | HTTP | `errors` |
 |---------|------|----------|
-| `NotFound` | 404 | – |
-| `Unauthorized` | 401 | – |
-| `Forbidden` | 403 | – |
+| `NotFound(String)` | 404 | – |
+| `Unauthorized(String)` | 401 | – |
+| `Forbidden(String)` | 403 | – |
 | `Validation(Vec<FieldError>)` | 422 | yes |
-| `Internal` | 500 | – |
+| `Internal(String)` | 500 | – |
 | `Database` | 500 | – |
+
+Each message-bearing variant carries a client-facing sentence explaining the concrete
+failure (e.g. "The password is incorrect for this account", not "unauthorized"); build them with
+the `AppError::not_found/unauthorized/forbidden/unavailable/internal` helpers. Add a
+variant and its status in `parts()` when a new failure mode appears.
 
 Validation is declarative via **garde** on the request models (Zod-like schemas, not
 `if` chains), e.g.:

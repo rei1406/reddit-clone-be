@@ -30,7 +30,7 @@ pub fn encode_token(user_id: Uuid, secret: &str, ttl_secs: i64) -> Result<String
     )
     .map_err(|err| {
         tracing::error!("failed to encode token: {err}");
-        AppError::Internal
+        AppError::internal("Could not generate an access token")
     })
 }
 
@@ -41,7 +41,7 @@ pub fn decode_token(token: &str, secret: &str) -> Result<Claims, AppError> {
         &Validation::default(),
     )
     .map(|data| data.claims)
-    .map_err(|_| AppError::Unauthorized)
+    .map_err(|_| AppError::unauthorized("The access token is invalid or has expired"))
 }
 
 /// Extractor for routes that require a valid bearer token. Rejects with 401 when
@@ -63,10 +63,15 @@ impl FromRequestParts<AppState> for AuthUser {
             .get(AUTHORIZATION)
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.strip_prefix("Bearer "))
-            .ok_or(AppError::Unauthorized)?;
+            .ok_or_else(|| {
+                AppError::unauthorized(
+                    "Authentication required: send an `Authorization: Bearer <token>` header",
+                )
+            })?;
 
         let claims = decode_token(token, &state.jwt_secret)?;
-        let user_id = Uuid::parse_str(&claims.sub).map_err(|_| AppError::Unauthorized)?;
+        let user_id = Uuid::parse_str(&claims.sub)
+            .map_err(|_| AppError::unauthorized("The access token is malformed"))?;
         Ok(AuthUser { user_id })
     }
 }

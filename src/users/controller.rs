@@ -29,7 +29,7 @@ fn service(state: &AppState) -> UserService {
 
 async fn list(State(state): State<AppState>) -> Result<Api<Vec<User>>, AppError> {
     let users = service(&state).list().await?;
-    Ok(Api::ok("Users retrieved", users))
+    Ok(Api::ok("All users retrieved successfully", users))
 }
 
 async fn get_one(
@@ -37,12 +37,12 @@ async fn get_one(
     Path(id): Path<Uuid>,
 ) -> Result<Api<User>, AppError> {
     let user = service(&state).get(id).await?;
-    Ok(Api::ok("User retrieved", user))
+    Ok(Api::ok("User retrieved successfully", user))
 }
 
 async fn profile(State(state): State<AppState>, auth: AuthUser) -> Result<Api<User>, AppError> {
     let user = service(&state).get(auth.user_id).await?;
-    Ok(Api::ok("Profile retrieved", user))
+    Ok(Api::ok("Your profile retrieved successfully", user))
 }
 
 async fn create(
@@ -50,7 +50,7 @@ async fn create(
     Json(input): Json<CreateUser>,
 ) -> Result<Api<User>, AppError> {
     let user = service(&state).create(input).await?;
-    Ok(Api::created("User created", user))
+    Ok(Api::created("User account created successfully", user))
 }
 
 async fn presign_avatar(
@@ -61,7 +61,10 @@ async fn presign_avatar(
     let ticket = service(&state)
         .presign_image(UploadKind::Avatar, auth.user_id, input)
         .await?;
-    Ok(Api::ok("Avatar upload URL created", ticket))
+    Ok(Api::ok(
+        "Avatar upload URL created; upload the image bytes to upload_url, then confirm with the returned key",
+        ticket,
+    ))
 }
 
 async fn confirm_avatar(
@@ -72,7 +75,7 @@ async fn confirm_avatar(
     let user = service(&state)
         .confirm_image(UploadKind::Avatar, auth.user_id, input)
         .await?;
-    Ok(Api::ok("Avatar updated", user))
+    Ok(Api::ok("Avatar updated successfully", user))
 }
 
 async fn presign_banner(
@@ -83,7 +86,10 @@ async fn presign_banner(
     let ticket = service(&state)
         .presign_image(UploadKind::Banner, auth.user_id, input)
         .await?;
-    Ok(Api::ok("Banner upload URL created", ticket))
+    Ok(Api::ok(
+        "Banner upload URL created; upload the image bytes to upload_url, then confirm with the returned key",
+        ticket,
+    ))
 }
 
 async fn confirm_banner(
@@ -94,5 +100,5 @@ async fn confirm_banner(
     let user = service(&state)
         .confirm_image(UploadKind::Banner, auth.user_id, input)
         .await?;
-    Ok(Api::ok("Banner updated", user))
+    Ok(Api::ok("Banner updated successfully", user))
 }

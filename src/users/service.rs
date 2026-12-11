@@ -28,7 +28,10 @@ impl UserService {
     }
 
     pub async fn get(&self, id: Uuid) -> Result<User, AppError> {
-        self.repo.find(id).await?.ok_or(AppError::NotFound)
+        self.repo
+            .find(id)
+            .await?
+            .ok_or_else(|| AppError::not_found("No user exists with the given id"))
     }
 
     pub async fn create(&self, input: CreateUser) -> Result<User, AppError> {
@@ -75,17 +78,21 @@ impl UserService {
         let column = match kind {
             UploadKind::Avatar => "avatar_url",
             UploadKind::Banner => "banner_url",
-            _ => return Err(AppError::Internal),
+            _ => return Err(AppError::internal("Unsupported upload type")),
         };
         // shortcut: the previous object is left in the bucket (each upload gets a
         // fresh UUID key). Add old-key deletion when storage cost matters.
         self.repo
             .set_image_url(user_id, column, &storage.public_url(&input.key))
             .await?
-            .ok_or(AppError::NotFound)
+            .ok_or_else(|| AppError::not_found("The user being updated no longer exists"))
     }
 
     fn storage(&self) -> Result<&StorageService, AppError> {
-        self.storage.as_ref().ok_or(AppError::Unavailable)
+        self.storage.as_ref().ok_or_else(|| {
+            AppError::unavailable(
+                "File uploads are disabled because S3/CDN storage is not configured",
+            )
+        })
     }
 }

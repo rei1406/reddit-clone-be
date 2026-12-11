@@ -78,14 +78,18 @@ impl AuthService {
             .repo
             .find_by_email(&input.email)
             .await?
-            .ok_or(AppError::Unauthorized)?;
+            .ok_or_else(|| {
+                AppError::unauthorized("No account is registered with that email address")
+            })?;
 
-        let hash = user.password_hash.as_deref().ok_or(AppError::Unauthorized)?;
+        let hash = user.password_hash.as_deref().ok_or_else(|| {
+            AppError::unauthorized("This account has no password set; sign in with Google instead")
+        })?;
         if !verify_password(&input.password, hash) {
-            return Err(AppError::Unauthorized);
+            return Err(AppError::unauthorized("The password is incorrect for this account"));
         }
         if user.is_suspended {
-            return Err(AppError::Forbidden);
+            return Err(AppError::forbidden("This account is suspended"));
         }
 
         self.auth_response(user)
@@ -93,7 +97,9 @@ impl AuthService {
 
     /// Builds the Google consent URL the browser should be redirected to.
     pub fn google_authorize_url(&self, state: &str) -> Result<String, AppError> {
-        let oauth = self.google_oauth.as_ref().ok_or(AppError::Unauthorized)?;
+        let oauth = self.google_oauth.as_ref().ok_or_else(|| {
+            AppError::unauthorized("Google sign-in is not configured on this server")
+        })?;
         Ok(google::authorize_url(
             &oauth.client_id,
             &oauth.redirect_uri,
@@ -104,7 +110,9 @@ impl AuthService {
     /// Handles the OAuth callback: exchanges the code, links/creates the user, and
     /// returns our own access token.
     pub async fn google_callback(&self, code: &str) -> Result<AuthResponse, AppError> {
-        let oauth = self.google_oauth.as_ref().ok_or(AppError::Unauthorized)?;
+        let oauth = self.google_oauth.as_ref().ok_or_else(|| {
+            AppError::unauthorized("Google sign-in is not configured on this server")
+        })?;
         let google_user = google::exchange_code(
             code,
             &oauth.client_id,
@@ -115,7 +123,11 @@ impl AuthService {
 
         let existing = self.repo.find_identity("google", &google_user.sub).await?;
         let user = match existing {
-            Some(user_id) => self.repo.get_user(user_id).await?.ok_or(AppError::Unauthorized)?,
+            Some(user_id) => self.repo.get_user(user_id).await?.ok_or_else(|| {
+                AppError::unauthorized(
+                    "The Google account is linked to a user that no longer exists",
+                )
+            })?,
             None => {
                 let user = match self.repo.find_by_email(&google_user.email).await? {
                     Some(user) => user,
@@ -174,7 +186,11 @@ impl AuthService {
             .repo
             .consume_token(KIND_PASSWORD_RESET, &hash_token(&input.token))
             .await?
-            .ok_or(AppError::Unauthorized)?;
+            .ok_or_else(|| {
+                AppError::unauthorized(
+                    "The password reset token is invalid, expired, or already used",
+                )
+            })?;
 
         let hash = hash_password(&input.password)?;
         self.repo.set_password_hash(user_id, &hash).await?;
@@ -188,7 +204,11 @@ impl AuthService {
             .repo
             .consume_token(KIND_EMAIL_VERIFICATION, &hash_token(&input.token))
             .await?
-            .ok_or(AppError::Unauthorized)?;
+            .ok_or_else(|| {
+                AppError::unauthorized(
+                    "The email verification token is invalid, expired, or already used",
+                )
+            })?;
 
         self.repo.mark_email_verified(user_id).await?;
         Ok(())
@@ -247,7 +267,7 @@ pub fn hash_password(password: &str) -> Result<String, AppError> {
         .map(|hash| hash.to_string())
         .map_err(|err| {
             tracing::error!("failed to hash password: {err}");
-            AppError::Internal
+            AppError::internal("Could not securely hash the password")
         })
 }
 

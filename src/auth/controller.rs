@@ -42,14 +42,20 @@ async fn register(
     State(state): State<AppState>,
     Json(input): Json<Register>,
 ) -> Result<Api<RegisterResponse>, AppError> {
-    Ok(Api::created("User registered", service(&state).register(input).await?))
+    Ok(Api::created(
+        "User registered successfully; verify the email with the returned token",
+        service(&state).register(input).await?,
+    ))
 }
 
 async fn login(
     State(state): State<AppState>,
     Json(input): Json<Login>,
 ) -> Result<Api<AuthResponse>, AppError> {
-    Ok(Api::ok("Logged in", service(&state).login(input).await?))
+    Ok(Api::ok(
+        "Logged in successfully; use the access token as a Bearer token on protected routes",
+        service(&state).login(input).await?,
+    ))
 }
 
 async fn google_start(State(state): State<AppState>) -> Result<Response, AppError> {
@@ -69,7 +75,8 @@ async fn google_start(State(state): State<AppState>) -> Result<Response, AppErro
     let mut response = Redirect::temporary(&url).into_response();
     response.headers_mut().insert(
         SET_COOKIE,
-        HeaderValue::from_str(&cookie).map_err(|_| AppError::Internal)?,
+        HeaderValue::from_str(&cookie)
+            .map_err(|_| AppError::internal("Could not set the Google sign-in cookie"))?,
     );
     Ok(response)
 }
@@ -79,15 +86,25 @@ async fn google_callback(
     headers: HeaderMap,
     Query(query): Query<GoogleCallbackQuery>,
 ) -> Result<Api<AuthResponse>, AppError> {
-    let code = query.code.ok_or(AppError::Unauthorized)?;
-    let returned_state = query.state.ok_or(AppError::Unauthorized)?;
-    let cookie_state = cookie_value(&headers, STATE_COOKIE).ok_or(AppError::Unauthorized)?;
+    let code = query.code.ok_or_else(|| {
+        AppError::unauthorized("Google sign-in was cancelled or returned no authorization code")
+    })?;
+    let returned_state = query
+        .state
+        .ok_or_else(|| AppError::unauthorized("Google sign-in is missing its state parameter"))?;
+    let cookie_state = cookie_value(&headers, STATE_COOKIE).ok_or_else(|| {
+        AppError::unauthorized(
+            "Google sign-in lost its CSRF cookie (it may have expired); please start again",
+        )
+    })?;
     if cookie_state != returned_state {
-        return Err(AppError::Unauthorized);
+        return Err(AppError::unauthorized(
+            "Google sign-in state does not match the cookie; please start again",
+        ));
     }
 
     Ok(Api::ok(
-        "Signed in with Google",
+        "Signed in with Google successfully",
         service(&state).google_callback(&code).await?,
     ))
 }
@@ -97,7 +114,7 @@ async fn forgot_password(
     Json(input): Json<ForgotPassword>,
 ) -> Result<Api<TokenResponse>, AppError> {
     Ok(Api::ok(
-        "Password reset link sent",
+        "If the email is registered, a password reset link has been sent",
         service(&state).forgot_password(input).await?,
     ))
 }
@@ -107,7 +124,10 @@ async fn reset_password(
     Json(input): Json<ResetPassword>,
 ) -> Result<Api<()>, AppError> {
     service(&state).reset_password(input).await?;
-    Ok(Api::ok("Password reset", ()))
+    Ok(Api::ok(
+        "Password reset successfully; log in with your new password",
+        (),
+    ))
 }
 
 async fn verify_email(
@@ -115,7 +135,7 @@ async fn verify_email(
     Json(input): Json<VerifyEmail>,
 ) -> Result<Api<()>, AppError> {
     service(&state).verify_email(input).await?;
-    Ok(Api::ok("Email verified", ()))
+    Ok(Api::ok("Email address verified successfully", ()))
 }
 
 fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {

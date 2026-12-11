@@ -107,7 +107,7 @@ pub fn schemas() -> Value {
             "type": "object",
             "required": ["message"],
             "properties": {
-                "message": { "type": "string", "example": "OK" },
+                "message": { "type": "string", "example": "if the email is registered, a reset link has been sent" },
                 "token": { "type": "string", "nullable": true, "description": "Present only while email delivery is stubbed (see the service)." },
                 "expires_at": { "type": "string", "format": "date-time", "nullable": true }
             }
@@ -133,7 +133,7 @@ pub fn paths() -> Value {
                         envelope(schema_ref("RegisterResponse")),
                         json!({
                             "status_code": 201,
-                            "message": "User registered",
+                            "message": "User registered successfully; verify the email with the returned token",
                             "data": {
                                 "user": user_example(),
                                 "email_verification_token": "9f2c1e7a4b8d6053c1a9e2f7b4d0836a5c9e1f2a7b3d4058c6e9a1f2b7d4058c6"
@@ -164,10 +164,14 @@ pub fn paths() -> Value {
                     "200": response(
                         "Logged in; `data.access_token` is the bearer token to use on protected routes",
                         envelope(schema_ref("AuthResponse")),
-                        json!({ "status_code": 200, "message": "Logged in", "data": auth_response_example() })
+                        json!({ "status_code": 200, "message": "Logged in successfully; use the access token as a Bearer token on protected routes", "data": auth_response_example() })
                     ),
-                    "401": error_response("Unknown email or wrong password", 401, "unauthorized"),
-                    "403": error_response("Account is suspended", 403, "forbidden"),
+                    "401": error_response(
+                        "Authentication failed. The message is specific: `No account is registered with that email address` when the email is unknown, or `The password is incorrect for this account` when the email exists but the password is wrong.",
+                        401,
+                        "The password is incorrect for this account"
+                    ),
+                    "403": error_response("Account is suspended", 403, "This account is suspended"),
                     "422": validation_response(
                         "Email or password failed validation",
                         json!([
@@ -193,7 +197,7 @@ pub fn paths() -> Value {
                                 "schema": { "type": "string" } }
                         }
                     },
-                    "401": error_response("Google login is not configured on this server", 401, "unauthorized")
+                    "401": error_response("Google login is not configured on this server", 401, "Google sign-in is not configured on this server")
                 }
             }
         },
@@ -211,9 +215,9 @@ pub fn paths() -> Value {
                     "200": response(
                         "Signed in via Google; links or creates the user, then issues our own bearer token",
                         envelope(schema_ref("AuthResponse")),
-                        json!({ "status_code": 200, "message": "Signed in with Google", "data": auth_response_example() })
+                        json!({ "status_code": 200, "message": "Signed in with Google successfully", "data": auth_response_example() })
                     ),
-                    "401": error_response("Consent cancelled, missing/mismatched state cookie, or Google login not configured", 401, "unauthorized")
+                    "401": error_response("Consent cancelled, missing/mismatched state cookie, or Google login not configured", 401, "Google sign-in was cancelled or returned no authorization code")
                 }
             }
         },
@@ -232,7 +236,7 @@ pub fn paths() -> Value {
                         envelope(schema_ref("TokenResponse")),
                         json!({
                             "status_code": 200,
-                            "message": "Password reset link sent",
+                            "message": "If the email is registered, a password reset link has been sent",
                             "data": {
                                 "message": "if the email is registered, a reset link has been sent",
                                 "token": "9f2c1e7a4b8d6053c1a9e2f7b4d0836a5c9e1f2a7b3d4058c6e9a1f2b7d4058c6",
@@ -260,9 +264,9 @@ pub fn paths() -> Value {
                     "200": response(
                         "Password replaced; no body data",
                         envelope(no_data()),
-                        json!({ "status_code": 200, "message": "Password reset", "data": null })
+                        json!({ "status_code": 200, "message": "Password reset successfully; log in with your new password", "data": null })
                     ),
-                    "401": error_response("Reset token is unknown, already used, or expired", 401, "unauthorized"),
+                    "401": error_response("Reset token is unknown, already used, or expired", 401, "The password reset token is invalid, expired, or already used"),
                     "422": validation_response(
                         "Token or new password failed validation",
                         json!([
@@ -286,9 +290,9 @@ pub fn paths() -> Value {
                     "200": response(
                         "Email marked verified; no body data",
                         envelope(no_data()),
-                        json!({ "status_code": 200, "message": "Email verified", "data": null })
+                        json!({ "status_code": 200, "message": "Email address verified successfully", "data": null })
                     ),
-                    "401": error_response("Verification token is unknown, already used, or expired", 401, "unauthorized"),
+                    "401": error_response("Verification token is unknown, already used, or expired", 401, "The email verification token is invalid, expired, or already used"),
                     "422": validation_response(
                         "Token failed validation",
                         json!([{ "field": "token", "message": "length is lower than 1" }])

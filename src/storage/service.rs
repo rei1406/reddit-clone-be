@@ -50,14 +50,14 @@ impl StorageService {
         let ext = keys::extension_for(kind, content_type).ok_or_else(|| {
             AppError::Validation(vec![crate::response::FieldError::new(
                 "content_type",
-                "unsupported content type",
+                "content_type must be one of image/jpeg, image/png, image/webp or image/gif",
             )])
         })?;
         let key = kind.key(owner_id, ext);
 
         let presign_config = PresigningConfig::expires_in(self.expiry).map_err(|err| {
             tracing::error!("invalid presign expiry: {err}");
-            AppError::Internal
+            AppError::internal("Upload configuration is invalid")
         })?;
         let request = self
             .client
@@ -69,7 +69,7 @@ impl StorageService {
             .await
             .map_err(|err| {
                 tracing::error!("failed to presign upload: {err}");
-                AppError::Internal
+                AppError::internal("Could not create the upload URL")
             })?;
 
         Ok(PresignedPut {
